@@ -207,14 +207,14 @@ export struct TopicExportSheet {
       if (uris.length === 0) {
         return 'cancelled';
       }
-      const destFile: fileIo.File = fileIo.openSync(
+      const destFile: fileIo.File = await fileIo.open(
         uris[0],
         fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC
       );
       try {
-        fileIo.writeSync(destFile.fd, content);
+        await fileIo.write(destFile.fd, content);
       } finally {
-        fileIo.closeSync(destFile);
+        await fileIo.close(destFile);
       }
       return 'saved';
     } catch (_err) {

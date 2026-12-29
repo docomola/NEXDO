@@ -1369,6 +1369,21 @@ export struct ComposerOverlay {
     return ['image_' + index.toString() + '.jpg', 'image/jpeg'];
   }
 
+  private async readUploadImage(uri: string): Promise<Uint8Array | null> {
+    const opened: fileIo.File = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY);
+    try {
+      const stat: fileIo.Stat = await fileIo.stat(opened.fd);
+      if (stat.size <= 0 || stat.size > 20 * 1024 * 1024) {
+        return null;
+      }
+      const buf: ArrayBuffer = new ArrayBuffer(stat.size);
+      const readLen: number = await fileIo.read(opened.fd, buf);
+      return new Uint8Array(readLen === buf.byteLength ? buf : buf.slice(0, readLen));
+    } finally {
+      await fileIo.close(opened);
+    }
+  }
+
   private async pickAndUploadImages(): Promise<void> {
     if (this.uploadingImage) {
       return;
@@ -1395,25 +1410,19 @@ export struct ComposerOverlay {
           return;
         }
         const uri: string = uris[i];
-        let opened: fileIo.File | null = null;
         let insertedPlaceholder: string = '';
         try {
-          opened = fileIo.openSync(uri, fileIo.OpenMode.READ_ONLY);
-          const stat: fileIo.Stat = fileIo.statSync(opened.fd);
-          if (stat.size <= 0 || stat.size > 20 * 1024 * 1024) {
+          const bytes: Uint8Array | null = await this.readUploadImage(uri);
+          if (this.disposed || this.editorGeneration !== ArkWebApiBridge.shared().getSessionGen() || this.uploadController.currentEpoch() !== epochSnap) {
+            return;
+          }
+          if (bytes === null) {
             this.onToast('单张图片需在 20MB 以内');
-            fileIo.closeSync(opened);
-            opened = null;
             continue;
           }
-          const buf: ArrayBuffer = new ArrayBuffer(stat.size);
-          const readLen: number = fileIo.readSync(opened.fd, buf);
-          fileIo.closeSync(opened);
-          opened = null;
-          if (readLen <= 0) {
+          if (bytes.length === 0) {
             continue;
           }
-          const bytes: Uint8Array = new Uint8Array(buf.slice(0, readLen));
           const meta: string[] = this.inferImageMeta(uri, i + 1);
           insertedPlaceholder = '![正在上传 ' + meta[0] + '...](uploading-' + epochSnap.toString() + '-' + i.toString() + ')';
           const prefixBefore: string = (this.rawText.length > 0 && !this.rawText.endsWith('\n')) ? '\n' : '';
@@ -1459,13 +1468,6 @@ export struct ComposerOverlay {
             this.onToast(upRes.errorMessage.length > 0 ? upRes.errorMessage : '图片上传失败');
           }
         } catch (err) {
-          if (opened !== null) {
-            try {
-              fileIo.closeSync(opened);
-            } catch (_closeErr) {
-              // ignore
-            }
-          }
           if (insertedPlaceholder.length > 0 && this.rawText.includes(insertedPlaceholder)) {
             this.rawText = this.rawText
               .replace('\n' + insertedPlaceholder + '\n', '\n')

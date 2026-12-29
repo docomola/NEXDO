@@ -283,36 +283,38 @@ export struct ImageLightboxOverlay {
     } else if (ext === 'img' || ext.length === 0) {
       ext = 'jpg';
     }
+    let message: string = '已保存到相册';
     let srcFile: fileIo.File | null = null;
     let destFile: fileIo.File | null = null;
     try {
       const ctx: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const helper: photoAccessHelper.PhotoAccessHelper = photoAccessHelper.getPhotoAccessHelper(ctx);
       const destUri: string = await helper.createAsset(photoAccessHelper.PhotoType.IMAGE, ext);
-      srcFile = fileIo.openSync(localPath, fileIo.OpenMode.READ_ONLY);
-      destFile = fileIo.openSync(destUri, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE);
-      fileIo.copyFileSync(srcFile.fd, destFile.fd);
-      this.savingImage = false;
-      this.showInlineSaveToast('已保存到相册');
+      srcFile = await fileIo.open(localPath, fileIo.OpenMode.READ_ONLY);
+      destFile = await fileIo.open(destUri, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE);
+      await fileIo.copyFile(srcFile.fd, destFile.fd);
     } catch (err) {
-      this.savingImage = false;
       const bErr: BusinessError = err as BusinessError;
-      this.showInlineSaveToast('保存图片失败 (' + (bErr.code ?? -1).toString() + ')');
+      message = '保存图片失败 (' + (bErr.code ?? -1).toString() + ')';
     } finally {
       if (srcFile !== null) {
         try {
-          fileIo.closeSync(srcFile);
+          await fileIo.close(srcFile);
         } catch (_closeErr) {
           // ignore
         }
       }
       if (destFile !== null) {
         try {
-          fileIo.closeSync(destFile);
+          await fileIo.close(destFile);
         } catch (_closeErr) {
           // ignore
         }
       }
+    }
+    if (!this.disposed) {
+      this.savingImage = false;
+      this.showInlineSaveToast(message);
     }
   }
 

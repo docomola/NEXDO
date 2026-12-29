@@ -1176,14 +1176,14 @@ export struct WebModalOverlay {
         this.notifyToast('已取消保存');
         return;
       }
-      const destFile: fileIo.File = fileIo.openSync(
+      const destFile: fileIo.File = await fileIo.open(
         uris[0],
         fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC
       );
       try {
-        fileIo.copyFileSync(fullPath, destFile.fd);
+        await fileIo.copyFile(fullPath, destFile.fd);
       } finally {
-        fileIo.closeSync(destFile);
+        await fileIo.close(destFile);
       }
       this.cleanupTempDownloadFile(fullPath);
       this.notifyToast('已保存：' + safeName);
